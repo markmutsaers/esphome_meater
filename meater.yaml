@@ -1,0 +1,140 @@
+esphome:
+  name: meater
+  friendly_name: meater
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+# Enable logging
+logger:
+
+# Define substitutions for the device
+substitutions:
+  mac_address: B8:1F:5E:2C:80:4A
+  service_uuid: c9e2746c-59f1-4e54-a0dd-e1e54555cf8b
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "XCe5TG+HBnr54zgpX0/h8QKueTeW+Wemy6ro7u1SIbs="
+
+ota:
+  - platform: esphome
+    password: "0fee793a6ec59a30b239a81518e4ccfa"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: 8.5dB
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Meater Fallback Hotspot"
+    password: "jGTccRjxjJfF"
+
+
+# Enable web server
+web_server:
+  port: 80
+  include_internal: true
+
+# Define the ble client based on the MAC address
+ble_client:
+  - mac_address: ${mac_address}
+    id: meater
+
+# Define the sensor for text (firmware)
+text_sensor:
+  - platform: ble_client
+    name: "Firmware"
+    ble_client_id: meater
+    service_uuid: '180A'
+    characteristic_uuid: '00002a26-0000-1000-8000-00805f9b34fb'
+
+# Define the temperature sensor readout and other parameters
+sensor:
+  - platform: ble_client
+    name: "Meater Tip Temperature"
+    id: meater_tip_temperature
+    type: characteristic
+    ble_client_id: meater
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    service_uuid: ${service_uuid}
+    characteristic_uuid: '7edda774-045e-4bbf-909b-45d1991a2876'
+    notify: true
+    lambda: |-
+      auto calculate_temp = [x](int index_1, int index_2) -> float {
+        if (index_1 >= x.size() || index_2 >= x.size()) return NAN;
+
+        return (x[index_1] + (x[index_2] << 8) + 4.0) / 32.0;
+      };
+
+      float tip_temp_1 = calculate_temp(0, 1);
+      float tip_temp_2 = calculate_temp(2, 3);
+      float tip_temp_3 = calculate_temp(4, 5);
+      float tip_temp_4 = calculate_temp(6, 7);
+      float tip_temp_5 = calculate_temp(8, 9);
+
+      id(meater_tip_temperature_1).publish_state(tip_temp_1);
+      id(meater_tip_temperature_2).publish_state(tip_temp_2);
+      id(meater_tip_temperature_3).publish_state(tip_temp_3);
+      id(meater_tip_temperature_4).publish_state(tip_temp_4);
+      id(meater_tip_temperature_5).publish_state(tip_temp_5);
+      id(meater_ambient_temperature).publish_state(calculate_temp(10, 11));
+
+      return (tip_temp_1 + tip_temp_2 + tip_temp_3 + tip_temp_4 + tip_temp_5) / 5;
+
+  - &temperature_sensor
+      platform: template
+      name: "Meater Tip Temperature 1"
+      id: meater_tip_temperature_1
+      unit_of_measurement: "°C"
+      accuracy_decimals: 1
+      internal: True
+      update_interval: never
+
+  - <<: *temperature_sensor
+    name: "Meater Tip Temperature 2"
+    id: meater_tip_temperature_2
+
+  - <<: *temperature_sensor
+    name: "Meater Tip Temperature 3"
+    id: meater_tip_temperature_3
+
+  - <<: *temperature_sensor
+    name: "Meater Tip Temperature 4"
+    id: meater_tip_temperature_4
+
+  - <<: *temperature_sensor
+    name: "Meater Tip Temperature 5"
+    id: meater_tip_temperature_5
+
+  - <<: *temperature_sensor
+    name: "Meater Ambient Temperature"
+    internal: false
+    id: meater_ambient_temperature
+    
+  - platform: ble_client
+    name: "Meater Battery Level"
+    type: characteristic
+    ble_client_id: meater
+    service_uuid: ${service_uuid}
+    characteristic_uuid: '2adb4877-68d8-4884-bd3c-d83853bf27b8'
+    unit_of_measurement: '%'
+    device_class: "battery"
+    state_class: "measurement"
+    notify: true
+    lambda: |-
+      uint8_t battery = x[0];
+      return battery;
+
+  - platform: ble_client
+    name: "Meater RSSI"
+    type: rssi
+    ble_client_id: meater
+    device_class: "signal_strength"
+    state_class: "measurement"
+    
