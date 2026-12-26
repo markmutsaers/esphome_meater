@@ -62,6 +62,12 @@ switch:
     id: meater_connection
     name: "Meater connection"
 
+# Clock for "Meater Last Update"
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/Amsterdam
+
 # Define the sensor for text (firmware)
 text_sensor:
   - platform: ble_client
@@ -71,6 +77,15 @@ text_sensor:
     characteristic_uuid: '00002a26-0000-1000-8000-00805f9b34fb'
     # Also read once on every connect
     update_interval: 24h
+
+  # Time of the last temperature received from the probe. Internal: shown on the web interface
+  # (include_internal), not sent to Home Assistant, which keeps its own time for every sensor.
+  - platform: template
+    name: "Meater Last Update"
+    id: meater_last_update
+    icon: "mdi:clock-check-outline"
+    internal: true
+    update_interval: never
 
 # Define the temperature sensor readout and other parameters
 # No "notify: true" here: with it the probe sends a value about every 2 seconds, whatever
@@ -106,7 +121,13 @@ sensor:
       id(meater_tip_temperature_5).publish_state(tip_temp_5);
       id(meater_ambient_temperature).publish_state(calculate_temp(10, 11));
 
-      return (tip_temp_1 + tip_temp_2 + tip_temp_3 + tip_temp_4 + tip_temp_5) / 5;
+      float average = (tip_temp_1 + tip_temp_2 + tip_temp_3 + tip_temp_4 + tip_temp_5) / 5;
+
+      auto now = id(ha_time).now();
+      if (!std::isnan(average) && now.is_valid())
+        id(meater_last_update).publish_state(now.strftime("%d-%m-%Y %H:%M:%S"));
+
+      return average;
 
   - &temperature_sensor
       platform: template
@@ -114,7 +135,6 @@ sensor:
       id: meater_tip_temperature_1
       unit_of_measurement: "°C"
       accuracy_decimals: 1
-      internal: True
       update_interval: never
 
   - <<: *temperature_sensor
@@ -135,7 +155,6 @@ sensor:
 
   - <<: *temperature_sensor
     name: "Meater Ambient Temperature"
-    internal: false
     id: meater_ambient_temperature
     
   - platform: ble_client
