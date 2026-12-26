@@ -23,11 +23,11 @@ substitutions:
 # Enable Home Assistant API
 api:
   encryption:
-    key: !secret meater_api_key
+    key: !secret meater__api_key
 
 ota:
   - platform: esphome
-    password: !secret meater_ota_password
+    password: !secret meater__ota_password
 
 wifi:
   ssid: !secret wifi_ssid
@@ -37,7 +37,7 @@ wifi:
   # Enable fallback hotspot (captive portal) in case wifi connection fails
   ap:
     ssid: "Meater Fallback Hotspot"
-    password: !secret meater_fallback_password
+    password: !secret meater__fallback_password
 
 
 # Enable web server
