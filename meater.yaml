@@ -1,6 +1,11 @@
 esphome:
   name: meater
   friendly_name: meater
+  # Connecting is allowed after a restart; this also gives the switch a known state.
+  on_boot:
+    priority: -100
+    then:
+      - switch.turn_on: meater_connection
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -18,11 +23,11 @@ substitutions:
 # Enable Home Assistant API
 api:
   encryption:
-    key: "XCe5TG+HBnr54zgpX0/h8QKueTeW+Wemy6ro7u1SIbs="
+    key: !secret meater_api_key
 
 ota:
   - platform: esphome
-    password: "0fee793a6ec59a30b239a81518e4ccfa"
+    password: !secret meater_ota_password
 
 wifi:
   ssid: !secret wifi_ssid
@@ -32,7 +37,7 @@ wifi:
   # Enable fallback hotspot (captive portal) in case wifi connection fails
   ap:
     ssid: "Meater Fallback Hotspot"
-    password: "jGTccRjxjJfF"
+    password: !secret meater_fallback_password
 
 
 # Enable web server
@@ -45,6 +50,13 @@ ble_client:
   - mac_address: ${mac_address}
     id: meater
 
+# Turn this off after cooking to drop the Bluetooth connection and save the probe's battery
+switch:
+  - platform: ble_client
+    ble_client_id: meater
+    id: meater_connection
+    name: "Meater connection"
+
 # Define the sensor for text (firmware)
 text_sensor:
   - platform: ble_client
@@ -52,8 +64,12 @@ text_sensor:
     ble_client_id: meater
     service_uuid: '180A'
     characteristic_uuid: '00002a26-0000-1000-8000-00805f9b34fb'
+    # Also read once on every connect
+    update_interval: 24h
 
 # Define the temperature sensor readout and other parameters
+# No "notify: true" here: with it the probe sends a value about every 2 seconds, whatever
+# the update_interval is. Polling also keeps the connection alive.
 sensor:
   - platform: ble_client
     name: "Meater Tip Temperature"
@@ -64,7 +80,7 @@ sensor:
     accuracy_decimals: 1
     service_uuid: ${service_uuid}
     characteristic_uuid: '7edda774-045e-4bbf-909b-45d1991a2876'
-    notify: true
+    update_interval: 15s
     lambda: |-
       auto calculate_temp = [x](int index_1, int index_2) -> float {
         if (index_1 >= x.size() || index_2 >= x.size()) return NAN;
@@ -126,7 +142,7 @@ sensor:
     unit_of_measurement: '%'
     device_class: "battery"
     state_class: "measurement"
-    notify: true
+    update_interval: 5min
     lambda: |-
       uint8_t battery = x[0];
       return battery;
