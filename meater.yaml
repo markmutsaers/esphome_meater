@@ -49,6 +49,11 @@ web_server:
 ble_client:
   - mac_address: ${mac_address}
     id: meater
+    # The first battery reading after connecting is a false 0%, so read it again
+    on_connect:
+      then:
+        - delay: 60s
+        - component.update: meater_battery_level
 
 # Turn this off after cooking to drop the Bluetooth connection and save the probe's battery
 switch:
@@ -135,6 +140,7 @@ sensor:
     
   - platform: ble_client
     name: "Meater Battery Level"
+    id: meater_battery_level
     type: characteristic
     ble_client_id: meater
     service_uuid: ${service_uuid}
@@ -143,6 +149,9 @@ sensor:
     device_class: "battery"
     state_class: "measurement"
     update_interval: 5min
+    filters:
+      # The probe reports 0% until it has measured its battery
+      - filter_out: 0
     lambda: |-
       uint8_t battery = x[0];
       return battery;
